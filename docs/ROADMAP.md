@@ -41,9 +41,9 @@
 - `tests/test_setup.py`
 
 ### Tasks
-- [ ] Isolated `.venv` create karna (prefer Python 3.11/3.12 if 3.14 wheel issues aayein)
-- [ ] Dependencies install karke `GROQ_API_KEY` aur `GEMINI_API_KEY` configure karna
-- [ ] Clean local `git init` aur apna remote GitHub repository connect karna (`docs/` + Phase 0 commit)
+- [x] Isolated `.venv` create karna (prefer Python 3.11/3.12 if 3.14 wheel issues aayein)
+- [x] Dependencies install karke `GROQ_API_KEY` aur `GEMINI_API_KEY` configure karna
+- [x] Clean local `git init` aur apna remote GitHub repository connect karna (`docs/` + Phase 0 commit)
 
 ### Definition of Done (Verification)
 - `python -m pytest -v tests/test_setup.py` -> **2 passed** (`test_core_imports`, `test_settings_and_dirs`).

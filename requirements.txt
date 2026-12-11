@@ -1,0 +1,18 @@
+# Core Agent Orchestration & LLM Providers (Zero-cost Groq + Gemini Stack)
+langgraph>=0.3.0
+langchain-core>=0.3.0
+langchain-groq>=0.2.0
+langchain-google-genai>=2.1.0
+google-genai>=1.0.0
+
+# Vector Store (Persistent local disk; explicit Gemini embeddings used — no local PyTorch)
+chromadb>=0.6.0
+
+# Git Ingestion & Config Management
+gitpython>=3.1.40
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
+
+# Testing
+pytest>=8.3.0

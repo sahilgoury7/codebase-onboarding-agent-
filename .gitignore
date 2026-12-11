@@ -1,0 +1,30 @@
+# Python environments & bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+
+# Secrets & local environment config (NEVER commit .env)
+.env
+.env.local
+
+# Local runtime data (cloned repos, ChromaDB, index manifest, SQLite checkpoints)
+data/
+
+# Testing, linting & type-checking caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
