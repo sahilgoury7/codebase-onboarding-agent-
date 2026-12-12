@@ -63,9 +63,9 @@
 - `tests/test_ingestion.py`
 
 ### Tasks
-- [ ] Ek small/medium public GitHub repo (`30–100` files) clone aur filter karna
-- [ ] Har chunk mein `repo_id`, `file_path`, `start_line`, `end_line`, `language` verify karna
-- [ ] Batched Gemini embeddings run karke ChromaDB mein store karna
+- [x] Ek small/medium public GitHub repo (`30–100` files) clone aur filter karna
+- [x] Har chunk mein `repo_id`, `file_path`, `start_line`, `end_line`, `language` verify karna
+- [x] Batched Gemini embeddings run karke ChromaDB mein store karna
 
 ### Definition of Done (Verification)
 - `pytest tests/test_ingestion.py` passes + real repo par semantic query `collection.query(...)` relevant code chunk with exact line numbers return kare.
