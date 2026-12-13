@@ -8,12 +8,14 @@ from typing import Sequence
 from src.config import Settings, get_settings
 from src.graph.workflow import AgentQueryResult, build_graph, run_onboarding_query
 from src.ingestion.git_loader import parse_github_url
+from src.ingestion.incremental import sync_repository
 from src.ingestion.vectorstore import CodebaseVectorStore, index_repository
 
 
 def ensure_repo_indexed(
     repo_url: str,
     force_reindex: bool = False,
+    sync: bool = False,
     settings: Settings | None = None,
     vector_store: CodebaseVectorStore | None = None,
 ) -> tuple[str, Path, bool]:
@@ -24,6 +26,10 @@ def ensure_repo_indexed(
 
     repo_id, _ = parse_github_url(repo_url)
     repo_root = cfg.repos_dir / repo_id.replace("/", "__")
+
+    if sync and not force_reindex:
+        sync_res = sync_repository(repo_url=repo_url, settings=cfg, vector_store=store)
+        return sync_res.repo_id, repo_root, sync_res.mode != "noop"
 
     if not force_reindex and (repo_root / ".git").is_dir():
         existing = store.collection.get(where={"repo_id": repo_id}, limit=1, include=[])
@@ -79,6 +85,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Force re-cloning/re-indexing even if the repository is already in ChromaDB.",
     )
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="Run incremental git diff sync before starting chat.",
+    )
     return parser
 
 
@@ -90,6 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         repo_id, repo_root, newly_indexed = ensure_repo_indexed(
             repo_url=args.repo,
             force_reindex=args.reindex,
+            sync=args.sync,
         )
     except Exception as exc:
         print(f"Error preparing repository: {exc}", file=sys.stderr)
