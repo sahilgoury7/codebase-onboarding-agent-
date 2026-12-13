@@ -1,5 +1,6 @@
 """GitHub repository cloning, safety guardrails, and source-file noise filtering."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -214,12 +215,60 @@ def _is_binary_file(file_path: Path) -> bool:
     return b"\x00" in chunk
 
 
-def _is_secret_env_file(filename: str) -> bool:
+def is_secret_env_file(filename: str) -> bool:
     """Block `.env` and `.env.*` secret files while allowing `.env.example` templates."""
     lower = filename.lower()
     if lower == ".env.example":
         return False
     return lower == ".env" or lower.startswith(".env.")
+
+
+def iter_filtered_files(
+    root_dir: Path,
+    max_file_size_kb: int = 200,
+    skipped_reasons: dict[str, int] | None = None,
+) -> Iterator[Path]:
+    """Yield sorted relative source paths under `root_dir`, skipping noise and secrets."""
+    max_bytes = max_file_size_kb * 1024
+
+    # topdown=True lets us prune IGNORED_DIRS in-place so os.walk never enters node_modules/.git.
+    for current_root, dirnames, filenames in os.walk(root_dir, topdown=True):
+        kept_dirs: list[str] = []
+        for dirname in sorted(dirnames):
+            if dirname.lower() in IGNORED_DIRS:
+                if skipped_reasons is not None:
+                    skipped_reasons["ignored_dir"] += 1
+            else:
+                kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+
+        for filename in sorted(filenames):
+            lower_name = filename.lower()
+            full_path = Path(current_root) / filename
+
+            if lower_name in IGNORED_FILENAMES or is_secret_env_file(lower_name):
+                if skipped_reasons is not None:
+                    skipped_reasons["lock_or_secret"] += 1
+                continue
+
+            if full_path.suffix.lower() in IGNORED_EXTENSIONS or lower_name.endswith(
+                (".min.js", ".min.css")
+            ):
+                if skipped_reasons is not None:
+                    skipped_reasons["binary_or_media"] += 1
+                continue
+
+            if full_path.stat().st_size > max_bytes:
+                if skipped_reasons is not None:
+                    skipped_reasons["too_large"] += 1
+                continue
+
+            if _is_binary_file(full_path):
+                if skipped_reasons is not None:
+                    skipped_reasons["binary_or_media"] += 1
+                continue
+
+            yield full_path.relative_to(root_dir)
 
 
 def scan_repository_files(
@@ -238,46 +287,18 @@ def scan_repository_files(
         "binary_or_media": 0,
         "too_large": 0,
     }
-    max_bytes = max_file_size_kb * 1024
 
-    # topdown=True lets us prune IGNORED_DIRS in-place so os.walk never enters node_modules/.git.
-    for current_root, dirnames, filenames in os.walk(repo_root, topdown=True):
-        kept_dirs: list[str] = []
-        for dirname in sorted(dirnames):
-            if dirname.lower() in IGNORED_DIRS:
-                skipped_reasons["ignored_dir"] += 1
-            else:
-                kept_dirs.append(dirname)
-        dirnames[:] = kept_dirs
-
-        for filename in sorted(filenames):
-            lower_name = filename.lower()
-            full_path = Path(current_root) / filename
-
-            if lower_name in IGNORED_FILENAMES or _is_secret_env_file(lower_name):
-                skipped_reasons["lock_or_secret"] += 1
-                continue
-
-            if full_path.suffix.lower() in IGNORED_EXTENSIONS or lower_name.endswith(
-                (".min.js", ".min.css")
-            ):
-                skipped_reasons["binary_or_media"] += 1
-                continue
-
-            if full_path.stat().st_size > max_bytes:
-                skipped_reasons["too_large"] += 1
-                continue
-
-            if _is_binary_file(full_path):
-                skipped_reasons["binary_or_media"] += 1
-                continue
-
-            kept_files.append(full_path.relative_to(repo_root))
-            if len(kept_files) > max_files:
-                raise RepoTooLargeError(
-                    f"Repository exceeds MAX_FILES_PER_REPO={max_files} indexable files. "
-                    "Use a smaller repository (< 500 source files) for this MVP."
-                )
+    for rel_path in iter_filtered_files(
+        repo_root,
+        max_file_size_kb=max_file_size_kb,
+        skipped_reasons=skipped_reasons,
+    ):
+        kept_files.append(rel_path)
+        if len(kept_files) > max_files:
+            raise RepoTooLargeError(
+                f"Repository exceeds MAX_FILES_PER_REPO={max_files} indexable files. "
+                "Use a smaller repository (< 500 source files) for this MVP."
+            )
 
     if not kept_files:
         raise ValueError("No indexable source files found in repository.")

@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr
 
     # --- Model Configuration ---
-    groq_model: str = "llama-3.3-70b-versatile"
-    gemini_fallback_model: str = "gemini-3-flash-preview"
+    groq_model: str = "openai/gpt-oss-120b"
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-001"
     embedding_batch_size: int = Field(default=20, ge=1, le=100)
 
