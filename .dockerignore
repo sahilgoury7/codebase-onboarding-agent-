@@ -1,0 +1,15 @@
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+.env.local
+data/
+docs/INTERVIEW_PREP.md
+docs/DEVELOPER_DOCS.md
+docs/PROJECT_DECISIONS.md
+evals/results/
