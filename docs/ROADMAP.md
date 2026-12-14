@@ -77,13 +77,18 @@
 **Target Time:** Days 5–9 (10–12 hours)
 
 ### Files to Create
-- `src/llm/factory.py` — `build_llm()` (`Groq llama-3.3-70b-versatile` primary + `Gemini Flash` fallback)
+- `src/llm/factory.py` — `build_llm()` (`Groq openai/gpt-oss-120b` primary + `Gemini gemini-3.5-flash-lite` + `Groq qwen/qwen3.8-27b` fallback)
 - `src/graph/state.py` — `AgentState` (`TypedDict` + `add_messages` + `seen_evidence` + `steps` + `verify_attempts`)
 - `src/graph/tools.py` — State-injected `search_code` (`top_k=5`), `read_code` (line-numbered, max `150` lines, path-traversal guard), `grep_symbol` (max `20` matches, `re.escape` fallback), `list_files` (max `100` entries)
 - `src/graph/nodes.py` — `agent` (with turn-boundary trimmer), `tools` (custom wrapper tracking `steps` & `seen_evidence`), `answer` (unbound tools, strict `[file:Lstart-Lend]`), `verify` (pure Python `$0` checker)
 - `src/graph/workflow.py` — `StateGraph` + `route_after_agent`, `route_after_tools`, `route_after_verify` + `MemorySaver` (`recursion_limit=20`)
 - `src/cli.py` — Interactive CLI runner for testing questions & multi-turn follow-ups
 - `tests/test_graph.py` & `tests/test_verify.py`
+
+### Tasks
+- [x] `build_llm()` fallback chain + `AgentState` + 4 state-injected sandboxed tools banana
+- [x] `agent`, `tools`, `answer`, `verify` nodes aur 3 conditional routers compile karna
+- [x] CLI se live repo par 3 test cases + fake-citation Break-and-Fix verify karna
 
 ### Definition of Done (Verification)
 - CLI se real repo par 3 test cases pass hon:
@@ -102,6 +107,10 @@
 - `src/ingestion/incremental.py` — `git pull --ff-only`, `git diff --name-status --no-renames`, `delete-then-add` sync in Chroma, full re-index fallback if `old_sha` missing
 - `tests/test_incremental.py`
 
+### Tasks
+- [x] Atomic manifest store (`os.replace`) aur incremental `git diff` sync pipeline implement karna
+- [x] Add / shrinking Modify (zero ghost chunks) / Delete + full-fallback tests aur live benchmark log karna
+
 ### Definition of Done (Verification)
 - Test repo mein 1 file Add, 1 Modify (shrink lines -> verify zero ghost chunks!), 1 Delete simulate karke sirf changed files re-embed hon.
 - **Resume Metrics Logged:** Full index time/chunks vs Incremental `git diff` time/chunks (`%` reduction).
@@ -113,9 +122,14 @@
 
 ### Files to Create
 - `src/api/schemas.py` — Pydantic request/response models (`IndexRequest`, `IndexResponse`, `QueryRequest`, `QueryResponse`)
-- `src/api/main.py` — `POST /repos/index`, `POST /query`, `GET /repos`, `GET /health` (clean `try/except`, HTTP `400`/`503`, zero stack trace leaks)
-- `src/ui/app.py` — Streamlit UI (GitHub URL input, indexing summary card, repo file tree, chat interface, expandable verified code citations + steps/latency debug panel)
-- Upgrade `MemorySaver` -> `SqliteSaver` in `workflow.py`
+- `src/api/main.py` — `POST /repos/index`, `POST /query`, `GET /repos`, `GET /repos/tree`, `GET /repos/snippet`, `GET /health` (clean `try/except`, HTTP `400`/`404`/`503`, zero stack trace leaks)
+- `src/ui/client.py` & `src/ui/app.py` — Decoupled Streamlit UI (GitHub URL input, repo switcher, indexing summary card, repo file tree, chat interface, expandable verified code citations + steps/latency debug panel)
+- `pyproject.toml` (`testpaths = ["tests"]`) + `tests/test_api.py`
+- Upgrade `MemorySaver` -> `SqliteSaver` (`data/checkpoints.db`) in `workflow.py`
+
+### Tasks
+- [x] `SqliteSaver` checkpointer + FastAPI REST endpoints + strict Pydantic schemas banana
+- [x] Decoupled Streamlit UI + Swagger/UI end-to-end tests (`tests/test_api.py`) verify karna
 
 ### Definition of Done (Verification)
 - FastAPI Swagger (`/docs`) par `POST /repos/index` aur `POST /query` cleanly return karein.
@@ -127,13 +141,16 @@
 **Target Time:** Days 15–17 (6–8 hours)
 
 ### Files to Create
-- `evals/dataset.json` — 15–20 ground-truth questions across 3–4 public repos (FastAPI app, CLI tool, LangGraph/Python project) with expected `file_paths` & key facts
-- `evals/run_eval.py` — Automated runner measuring:
+- `evals/__init__.py`, `evals/dataset.json` — 16 ground-truth questions across 4 public repos (`pallets/itsdangerous`, `pallets/markupsafe`, `tiangolo/asyncer`, `sahilgoury7/codebase-onboarding-agent-`) with expected `file_paths` & key facts + out-of-scope traps
+- `evals/run_eval.py` & `tests/test_evals.py` — Automated runner measuring:
   1. **Retrieval Hit Rate / Recall@5** (expected file retrieved?)
   2. **Citation Verification Rate (%)** (`verify` pass rate — 0 fake paths)
   3. **Answer Correctness Score** (rubric / LLM-judge using Gemini Flash)
   4. **Latency (p50 / p95)** & **Avg Tool Steps**
-- *(Optional A/B Experiment)*: Compare baseline Line-Aware Chunker vs Tree-sitter (or BM25+Vector) on the exact same eval set!
+
+### Tasks
+- [x] 16-query ground-truth dataset + automated eval runner aur unit tests (`tests/test_evals.py`) banana
+- [x] Live evaluation run karke real metrics `evals/results/latest_report.md` aur `README.md` mein log karna
 
 ### Definition of Done (Verification)
 - `python -m evals.run_eval` runs cleanly and generates a saved JSON/Markdown report.
@@ -145,10 +162,15 @@
 **Target Time:** Days 18–20 (4–6 hours)
 
 ### Files to Create
-- `Dockerfile` & `docker-compose.yml` (FastAPI + Streamlit + persisted `./data` volume)
-- `README.md` — Problem statement, Mermaid architecture diagram, design tradeoffs, setup steps, and measured Phase 5 benchmark table
+- `.dockerignore`, `Dockerfile` & `docker-compose.yml` (FastAPI + Streamlit + persisted `./data` volume)
+- `README.md` — Problem statement, Mermaid architecture diagram, design tradeoffs, setup steps, live demo links, and measured Phase 5 benchmark table
+
+### Tasks
+- [x] `.dockerignore`, `Dockerfile`, `docker-compose.yml` aur production `README.md` complete karna
+- [x] Full `pytest` suite (`38 passed`) + Render (Docker backend) & Streamlit Community Cloud deploy karna
+- [ ] `INTERVIEW_PREP.md` ke saare Q&As (41 questions) bina notes dekhe 60-second crisp explanations mein drill karna
 
 ### Definition of Done (Verification)
-- `docker compose up --build` se app cleanly start ho aur ek sample query pass kare (8 GB RAM par sirf Docker + 1 browser tab open rakhkar test).
-- `INTERVIEW_PREP.md` ke saare Q&As (32+ questions) bina notes dekhe 60-second crisp explanations mein drill karna.
-- Clean GitHub push with tags/releases + resume bullet points drafted from **only measured metrics**.
+- `docker compose up --build` / cloud deployment (`https://codebase-sg.streamlit.app/`) se app cleanly start ho aur ek sample query pass kare.
+- `INTERVIEW_PREP.md` ke saare Q&As bina notes dekhe 60-second crisp explanations mein drill karna.
+- Clean GitHub push (`main`) + resume bullet points drafted from **only measured metrics**.
