@@ -14,9 +14,9 @@ from src.graph.tools import AGENT_TOOLS, execute_tool_call
 from src.ingestion.vectorstore import CodebaseVectorStore
 from src.llm.factory import build_llm
 
-# Matches bracketed citation blocks like `[a.py:L1-L5]` or `[a.py:L1-L5, b.py:L10-L12]`.
-BRACKET_BLOCK_PATTERN = re.compile(r"\[([^\[\]]+:L\d+[^\[\]]*)\]")
-CITATION_PATTERN = re.compile(r"([A-Za-z0-9_./\\-]+):L(\d+)(?:-L?(\d+))?")
+# Matches bracketed citation blocks like `[a.py:L1-L5]`, `[a.py:1-5]`, or `[a.py:L1-L5, b.py:10-12]`.
+BRACKET_BLOCK_PATTERN = re.compile(r"\[([^\[\]]+:[Ll]?\d+[^\[\]]*)\]")
+CITATION_PATTERN = re.compile(r"([A-Za-z0-9_./\\-]+):[Ll]?(\d+)(?:-[Ll]?(\d+))?")
 
 NO_PROOF_MARKERS: tuple[str, ...] = (
     "proof nahi mila",

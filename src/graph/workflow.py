@@ -4,12 +4,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import logging
 from pathlib import Path
+import sqlite3
 import time
 from typing import Literal
 
 from langchain_core.runnables import Runnable
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -22,6 +24,20 @@ from src.ingestion.vectorstore import CodebaseVectorStore
 logger = logging.getLogger(__name__)
 
 DEFAULT_RECURSION_LIMIT = 20
+
+
+def create_sqlite_checkpointer(db_path: Path | None = None) -> tuple[SqliteSaver, sqlite3.Connection]:
+    """Open a thread-safe SQLite connection and return `(SqliteSaver, connection)`.
+
+    `check_same_thread=False` is required because FastAPI executes sync `def` routes
+    across worker threads. Callers should close the returned connection on shutdown.
+    """
+    target_path = db_path or get_settings().checkpoint_db_path
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target_path), check_same_thread=False)
+    saver = SqliteSaver(conn)
+    saver.setup()
+    return saver, conn
 
 
 @dataclass(frozen=True)

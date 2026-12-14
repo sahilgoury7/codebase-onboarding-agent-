@@ -73,6 +73,11 @@ class Settings(BaseSettings):
         """JSON manifest tracking last indexed commit SHA and embedding model per repo."""
         return self.data_dir / "index_meta.json"
 
+    @property
+    def checkpoint_db_path(self) -> Path:
+        """SQLite database path for persistent LangGraph conversation checkpoints."""
+        return self.data_dir / "checkpoints.db"
+
     def ensure_directories(self) -> None:
         """Create required local storage directories if they do not exist."""
         self.data_dir.mkdir(parents=True, exist_ok=True)

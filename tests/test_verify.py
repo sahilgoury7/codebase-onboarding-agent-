@@ -108,3 +108,6 @@ def test_verify_node_retry_and_no_proof_handling(tmp_path: Path) -> None:
         ("src/a.py", 1, 5),
         ("src/b.py", 10, 12),
     ]
+    assert extract_citations("[src/itsdangerous/serializer.py:40-47]") == [
+        ("src/itsdangerous/serializer.py", 40, 47)
+    ]
