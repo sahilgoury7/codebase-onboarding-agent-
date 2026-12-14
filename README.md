@@ -9,9 +9,6 @@ Built to run at **₹0 API cost** (Groq + Google Gemini free tiers) and **< 50 M
 - **Streamlit UI:** [https://codebase-sg.streamlit.app/](https://codebase-sg.streamlit.app/)
 - **FastAPI Backend (Render):** [Health Check](https://codebase-onboarding-agent-isno.onrender.com/health) · [Swagger Docs](https://codebase-onboarding-agent-isno.onrender.com/docs)
 
-> [!NOTE]
-> The FastAPI backend runs on Render's free tier and sleeps after 15 minutes of inactivity. If the Streamlit sidebar shows the backend unreachable on first load, open the **Health Check** link above (~30–60s cold start), wait for `{"status": "ok", ...}`, and refresh the Streamlit tab.
-
 ---
 
 ## Architecture Overview
