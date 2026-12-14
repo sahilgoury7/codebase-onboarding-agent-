@@ -46,23 +46,42 @@ def build_fallback_llm(
     )
 
 
+def build_secondary_groq_llm(
+    temperature: float = 0.0,
+    settings: Settings | None = None,
+) -> ChatGroq:
+    """Secondary Groq model (`qwen/qwen3.8-27b`) with an independent 8k TPM quota bucket."""
+    cfg = settings or get_settings()
+    return ChatGroq(
+        model_name="qwen/qwen3.8-27b",
+        groq_api_key=cfg.groq_api_key.get_secret_value(),
+        temperature=temperature,
+        request_timeout=DEFAULT_REQUEST_TIMEOUT_SEC,
+        max_retries=DEFAULT_PRIMARY_RETRIES,
+    )
+
+
 def build_llm(
     tools: Sequence[BaseTool] | None = None,
     temperature: float = 0.0,
     settings: Settings | None = None,
 ) -> Runnable:
-    """Return a Groq -> Gemini Flash fallback runnable, optionally bound to tools.
+    """Return a Groq -> Gemini Flash -> Secondary Groq fallback runnable.
 
     Tools are bound to each provider *before* attaching `.with_fallbacks()` because
     `RunnableWithFallbacks` does not propagate `.bind_tools()` to inner models.
     """
     primary: BaseChatModel = build_primary_llm(temperature=temperature, settings=settings)
-    fallback: BaseChatModel = build_fallback_llm(temperature=temperature, settings=settings)
+    fallback_gemini: BaseChatModel = build_fallback_llm(temperature=temperature, settings=settings)
+    fallback_qwen: BaseChatModel = build_secondary_groq_llm(temperature=temperature, settings=settings)
 
     if tools:
         tool_list = list(tools)
-        primary_runnable: Runnable = primary.bind_tools(tool_list)
-        fallback_runnable: Runnable = fallback.bind_tools(tool_list)
-        return primary_runnable.with_fallbacks([fallback_runnable])
+        return primary.bind_tools(tool_list).with_fallbacks(
+            [
+                fallback_gemini.bind_tools(tool_list),
+                fallback_qwen.bind_tools(tool_list),
+            ]
+        )
 
-    return primary.with_fallbacks([fallback])
+    return primary.with_fallbacks([fallback_gemini, fallback_qwen])

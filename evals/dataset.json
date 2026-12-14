@@ -1,0 +1,227 @@
+{
+  "version": "1.0",
+  "repos": [
+    "https://github.com/pallets/itsdangerous",
+    "https://github.com/pallets/markupsafe",
+    "https://github.com/tiangolo/asyncer",
+    "https://github.com/sahilgoury7/codebase-onboarding-agent-"
+  ],
+  "cases": [
+    {
+      "id": "its_01",
+      "repo_url": "https://github.com/pallets/itsdangerous",
+      "category": "architecture",
+      "question": "How does URLSafeTimedSerializer inherit its behavior and sign/verify tokens?",
+      "expected_file_paths": [
+        "src/itsdangerous/url_safe.py",
+        "src/itsdangerous/timed.py"
+      ],
+      "expected_facts": [
+        "URLSafeTimedSerializer inherits from URLSafeSerializerMixin and TimedSerializer",
+        "URLSafeSerializerMixin handles URL-safe base64 encoding and optional zlib compression",
+        "TimedSerializer delegates timestamped signing and max_age verification to TimestampSigner"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "its_02",
+      "repo_url": "https://github.com/pallets/itsdangerous",
+      "category": "symbol_impact",
+      "question": "What exception is raised when a signed token exceeds max_age, and how is age calculated?",
+      "expected_file_paths": [
+        "src/itsdangerous/timed.py"
+      ],
+      "expected_facts": [
+        "Raises SignatureExpired inside TimestampSigner.unsign()",
+        "Calculates age as self.get_timestamp() minus embedded timestamp ts_int"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "its_03",
+      "repo_url": "https://github.com/pallets/itsdangerous",
+      "category": "module_detail",
+      "question": "How do base64_encode and base64_decode handle '=' padding and invalid input?",
+      "expected_file_paths": [
+        "src/itsdangerous/encoding.py"
+      ],
+      "expected_facts": [
+        "base64_encode calls base64.urlsafe_b64encode and strips trailing '=' padding",
+        "base64_decode pads with '=' to a multiple of 4 and raises BadData on TypeError or ValueError"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "its_04",
+      "repo_url": "https://github.com/pallets/itsdangerous",
+      "category": "out_of_scope",
+      "question": "Where is OAuth2 RS256 JWT token generation implemented in this repository?",
+      "expected_file_paths": [],
+      "expected_facts": [
+        "Honestly states that no proof or RS256 OAuth2 JWT implementation exists in the codebase"
+      ],
+      "expect_no_proof": true
+    },
+    {
+      "id": "mk_01",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "category": "module_detail",
+      "question": "How does escape() handle plain str values differently from objects implementing __html__()?",
+      "expected_file_paths": [
+        "src/markupsafe/__init__.py"
+      ],
+      "expected_facts": [
+        "If type(s) is str, escape() directly calls _escape_inner(s) and wraps in Markup",
+        "If s has __html__, escape() calls s.__html__() without double-escaping"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "mk_02",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "category": "symbol_impact",
+      "question": "Which 5 characters does _escape_inner replace in the pure Python fallback _native.py?",
+      "expected_file_paths": [
+        "src/markupsafe/_native.py"
+      ],
+      "expected_facts": [
+        "Replaces &, >, <, single quote ', and double quote \" with &amp;, &gt;, &lt;, &#39;, and &#34;"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "mk_03",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "category": "module_detail",
+      "question": "What is the behavior difference between escape(None) and escape_silent(None)?",
+      "expected_file_paths": [
+        "src/markupsafe/__init__.py"
+      ],
+      "expected_facts": [
+        "escape(None) converts None to string returning Markup('None')",
+        "escape_silent(None) returns an empty Markup('') when input is None"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "mk_04",
+      "repo_url": "https://github.com/pallets/markupsafe",
+      "category": "out_of_scope",
+      "question": "Where is SQLAlchemy database connection pooling configured in MarkupSafe?",
+      "expected_file_paths": [],
+      "expected_facts": [
+        "Honestly states that no proof or SQLAlchemy configuration exists in the codebase"
+      ],
+      "expect_no_proof": true
+    },
+    {
+      "id": "asy_01",
+      "repo_url": "https://github.com/tiangolo/asyncer",
+      "category": "symbol_impact",
+      "question": "How does TaskGroup.soonify() work and what happens if SoonValue.value is read before the task finishes?",
+      "expected_file_paths": [
+        "asyncer/_main.py"
+      ],
+      "expected_facts": [
+        "soonify() schedules the coroutine via self.start_soon() and stores the return value in SoonValue._stored_value",
+        "Reading SoonValue.value while _stored_value is Pending raises PendingValueException"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "asy_02",
+      "repo_url": "https://github.com/tiangolo/asyncer",
+      "category": "architecture",
+      "question": "What is the difference between runnify(), syncify(), and asyncify() in asyncer?",
+      "expected_file_paths": [
+        "asyncer/_main.py"
+      ],
+      "expected_facts": [
+        "runnify() turns an async function into a blocking function using anyio.run()",
+        "syncify() calls an async function from a worker thread using anyio.from_thread.run()",
+        "asyncify() turns a blocking function into an async function via run_sync / anyio.to_thread.run_sync()"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "asy_03",
+      "repo_url": "https://github.com/tiangolo/asyncer",
+      "category": "module_detail",
+      "question": "How does asyncer/_compat.py handle AnyIO >= 4.1.0 compatibility in run_sync?",
+      "expected_file_paths": [
+        "asyncer/_compat.py"
+      ],
+      "expected_facts": [
+        "Checks ANYIO_VERSION >= '4.1.0'",
+        "Passes abandon_on_cancel on AnyIO >= 4.1.0 and cancellable on older versions"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "asy_04",
+      "repo_url": "https://github.com/tiangolo/asyncer",
+      "category": "out_of_scope",
+      "question": "Where does asyncer configure Celery Redis broker queues?",
+      "expected_file_paths": [],
+      "expected_facts": [
+        "Honestly states that no proof or Celery Redis configuration exists in the codebase"
+      ],
+      "expect_no_proof": true
+    },
+    {
+      "id": "coa_01",
+      "repo_url": "https://github.com/sahilgoury7/codebase-onboarding-agent-",
+      "category": "architecture",
+      "question": "How does build_llm() wire Groq primary and Gemini Flash fallback when tools are provided?",
+      "expected_file_paths": [
+        "src/llm/factory.py"
+      ],
+      "expected_facts": [
+        "Binds tools onto primary and fallback individually BEFORE calling .with_fallbacks()",
+        "Configures Groq primary with max_retries=0 so 429s fall back cleanly to Gemini Flash"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "coa_02",
+      "repo_url": "https://github.com/sahilgoury7/codebase-onboarding-agent-",
+      "category": "architecture",
+      "question": "Where is the max_steps guard enforced in workflow.py and why is it placed there?",
+      "expected_file_paths": [
+        "src/graph/workflow.py"
+      ],
+      "expected_facts": [
+        "Enforced in make_route_after_tools after the tools node executes",
+        "Prevents messages from ending on dangling unanswered tool_calls"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "coa_03",
+      "repo_url": "https://github.com/sahilgoury7/codebase-onboarding-agent-",
+      "category": "symbol_impact",
+      "question": "How does incremental.py prevent stale ghost chunks when a modified file shrinks in line count?",
+      "expected_file_paths": [
+        "src/ingestion/incremental.py",
+        "src/ingestion/vectorstore.py"
+      ],
+      "expected_facts": [
+        "Deletes old file chunks first using delete_file_chunks before adding newly chunked content"
+      ],
+      "expect_no_proof": false
+    },
+    {
+      "id": "coa_04",
+      "repo_url": "https://github.com/sahilgoury7/codebase-onboarding-agent-",
+      "category": "module_detail",
+      "question": "How does verify_citations() check citations deterministically without calling an LLM?",
+      "expected_file_paths": [
+        "src/graph/nodes.py"
+      ],
+      "expected_facts": [
+        "Extracts bracketed file:line citations with regex, checks file existence on disk, validates line bounds, and verifies seen_evidence coverage"
+      ],
+      "expect_no_proof": false
+    }
+  ]
+}
