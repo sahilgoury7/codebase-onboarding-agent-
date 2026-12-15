@@ -34,24 +34,40 @@ def _init_session_state() -> None:
         st.session_state.messages = []
 
 
-def _render_sidebar(client: OnboardingApiClient) -> None:
+def _render_sidebar(client: OnboardingApiClient) -> bool:
     """Render backend health, repo selector, indexing controls, and file tree."""
+    backend_online = False
     with st.sidebar:
         st.header("Repository Setup")
 
-        try:
-            health = client.health()
-            st.success(
-                f"API Online | LLM: `{health['groq_model']}` "
-                f"(Fallback: `{health['gemini_fallback_model']}`)"
-            )
-        except Exception as exc:
-            st.error(f"Backend unreachable at `{client.base_url}`: {exc}")
-            st.caption("Start backend: `uvicorn src.api.main:app --reload`")
-            return
+        with st.spinner(f"Connecting to backend ({client.base_url})... Cold start may take up to 60s."):
+            try:
+                health = client.health()
+                backend_online = True
+                st.success(
+                    f"API Online | LLM: `{health['groq_model']}` "
+                    f"(Fallback: `{health['gemini_fallback_model']}`)"
+                )
+            except Exception as exc:
+                st.error(f"Backend unreachable at `{client.base_url}`: {exc}")
+                if "127.0.0.1" in client.base_url or "localhost" in client.base_url:
+                    st.caption(
+                        "Local mode: run `uvicorn src.api.main:app --reload` in another terminal, "
+                        "or set `API_BASE_URL` in Streamlit Secrets for a deployed backend."
+                    )
+                else:
+                    st.caption("If using Render free tier, the server may still be waking up.")
+                if st.button("Retry / Wake Up Backend", use_container_width=True):
+                    st.rerun()
 
         # Quick switcher for already-indexed repositories
-        indexed_repos = client.list_repos()
+        indexed_repos: list[dict] = []
+        if backend_online:
+            try:
+                indexed_repos = client.list_repos()
+            except Exception as exc:
+                st.warning(f"Could not fetch indexed repos: {exc}")
+
         if indexed_repos:
             repo_options = [item["repo_id"] for item in indexed_repos]
             selected = st.selectbox(
@@ -128,6 +144,8 @@ def _render_sidebar(client: OnboardingApiClient) -> None:
             st.session_state.messages = []
             st.rerun()
 
+    return backend_online
+
 
 def _render_assistant_extras(client: OnboardingApiClient, msg: dict) -> None:
     """Render verification badge, expandable code snippets, and agent metrics."""
@@ -171,10 +189,16 @@ def main() -> None:
     st.title("Codebase Onboarding Agent")
     st.caption("Ask architecture, setup, or symbol questions grounded with verified line citations.")
 
-    _render_sidebar(client)
+    backend_online = _render_sidebar(client)
 
     if not st.session_state.active_repo_url:
-        st.info("Select an indexed repository or enter a public GitHub URL in the sidebar to begin.")
+        if backend_online:
+            st.info("Select an indexed repository or enter a public GitHub URL in the sidebar to begin.")
+        else:
+            st.warning(
+                "Waiting for the FastAPI backend to come online. "
+                "Check the sidebar status, click **Retry / Wake Up Backend**, or paste a GitHub URL and click **Index / Sync** once connected."
+            )
         return
 
     for msg in st.session_state.messages:
