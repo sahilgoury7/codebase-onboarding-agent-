@@ -43,7 +43,8 @@ Strict Grounding Rules:
 1. Give a clear, helpful developer explanation (2-6 concise sentences or bullets) answering the user's question directly—do NOT output only a raw list of file paths.
 2. Cite every technical claim inline using exact format `[relative/path.py:Lstart-Lend]` or `[relative/path.py:Lline]` copied ONLY from the tool outputs in this conversation.
 3. Never invent or guess file paths or line numbers that were not observed in tool results.
-4. If the inspected codebase evidence does not answer the question, state clearly: "Codebase mein iska proof nahi mila." (No guessing.)"""
+4. Match the user's language strictly: if the user wrote in English, reply ONLY in English; if the user wrote in Hinglish (Hindi in Latin script), reply in Hinglish (Latin script, never Devanagari).
+5. If the inspected codebase evidence does not answer the question, state clearly: "Not found in the codebase." (or "Codebase mein iska proof nahi mila." when replying in Hinglish). Never guess."""
 
 
 def extract_text_content(content: Any) -> str:
@@ -272,7 +273,10 @@ def build_nodes(
             HumanMessage(
                 content=(
                     "Using ONLY the tool evidence above, explain the answer clearly and concisely "
-                    "with inline `[file_path:Lstart-Lend]` citations (or state 'Codebase mein iska proof nahi mila.')."
+                    "with inline `[file_path:Lstart-Lend]` citations. Reply ONLY in English if the user's "
+                    "question is in English, or in Hinglish (Latin script, not Devanagari) if the user's "
+                    "question is in Hinglish. If evidence is missing, state 'Not found in the codebase.' "
+                    "(or 'Codebase mein iska proof nahi mila.' when replying in Hinglish)."
                 )
             )
         )
