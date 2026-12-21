@@ -55,6 +55,7 @@ flowchart LR
 | **State-Injected Sandboxed Tools** | `repo_id` and `repo_root` are injected from `AgentState` (never LLM arguments), enforcing `Path.resolve().is_relative_to(repo_root)` and blocking `.git`/`.env`. |
 | **Incremental `git diff` (`delete-then-add`)** | Runs `git diff --name-status --no-renames` and deletes old file chunks before re-adding, preventing stale "ghost chunks" when modified files shrink. |
 | **3-Tier LLM Fallback (`max_retries=0` on Primary)** | `Groq (openai/gpt-oss-120b)` -> `Gemini (gemini-3.5-flash-lite)` -> `Groq (qwen/qwen3.8-27b)`, avoiding hidden `25s` SDK `Retry-After` stalls. |
+| **LangSmith LLMOps, PII Anonymizer & Evals** | Traces non-LangChain spans (`@traceable` on ChromaDB, tools, `verify`, and `git diff` sync), scrubs API keys/emails client-side, logs 👍/👎 UI feedback (`POST /feedback`), versions prompts, and tracks 16-case A/B experiments. |
 
 ---
 
@@ -81,10 +82,10 @@ Full per-case report: [`evals/results/latest_report.md`](evals/results/latest_re
 ```text
 codebase-onboarding-agent/
 ├── src/
-│   ├── config.py                # Fail-fast pydantic-settings configuration
+│   ├── config.py                # Fail-fast pydantic-settings config & LangSmith anonymizer
 │   ├── cli.py                   # One-shot & interactive CLI runner (--sync / --reindex)
 │   ├── api/
-│   │   ├── main.py              # FastAPI endpoints (/health, /repos, /repos/index, /query, /repos/snippet)
+│   │   ├── main.py              # FastAPI endpoints (/health, /repos, /repos/index, /query, /repos/snippet, /feedback)
 │   │   └── schemas.py           # Strict Pydantic request/response contracts
 │   ├── graph/
 │   │   ├── state.py             # AgentState TypedDict & immutable interval-merging evidence map
@@ -99,15 +100,17 @@ codebase-onboarding-agent/
 │   │   ├── manifest.py          # Crash-safe atomic index_meta.json store
 │   │   └── incremental.py       # git pull --ff-only + git diff --no-renames + delete-then-add
 │   ├── llm/
-│   │   └── factory.py           # Groq primary -> Gemini Flash -> Secondary Groq fallback chain
+│   │   ├── factory.py           # Groq primary -> Gemini Flash -> Secondary Groq fallback chain
+│   │   └── prompts.py           # LangSmith Prompt Hub push/pull template helpers
 │   └── ui/
 │       ├── client.py            # Decoupled HTTP client for Streamlit
-│       └── app.py               # Streamlit UI with repo switcher, file tree & expandable citations
+│       └── app.py               # Streamlit UI with repo switcher, citations & 👍/👎 feedback
 ├── evals/
 │   ├── dataset.json             # 16 ground-truth cases across 4 repos
 │   ├── run_eval.py              # Automated Recall@5, Citation, Correctness & Latency runner
+│   ├── langsmith_eval.py        # LangSmith Dataset sync & A/B experiment runner
 │   └── results/                 # Saved JSON & Markdown benchmark reports
-├── tests/                       # 38 unit & integration tests (pytest)
+├── tests/                       # 46 unit & integration tests (pytest)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pyproject.toml
@@ -132,7 +135,7 @@ python -m venv .venv
 
 pip install -r requirements.txt
 cp .env.example .env
-# Fill in GROQ_API_KEY and GEMINI_API_KEY in `.env`
+# Fill in GROQ_API_KEY and GEMINI_API_KEY in `.env` (LANGSMITH_TRACING is optional)
 ```
 
 ### 2. Run the Full App (FastAPI + Streamlit)
@@ -164,12 +167,18 @@ docker compose up --build
 ```
 Starts `api` (`:8000`) and `ui` (`:8501`) with `./data` mounted for ChromaDB and SQLite checkpoint persistence.
 
-### 5. Run Tests & Evaluations
+### 5. Run Tests, Evaluations & Optional LangSmith LLMOps
 
 ```bash
-# Offline unit & API test suite (38 tests)
+# Offline unit & API test suite (46 tests)
 python -m pytest -v
 
-# Live 16-query evaluation suite across 4 repositories
+# Live 16-query local evaluation suite across 4 repositories
 python -m evals.run_eval
+
+# Optional (requires LANGSMITH_TRACING=true + LANGSMITH_API_KEY in `.env`):
+# Sync all 16 cases to LangSmith Dataset & run tracked experiments
+python -m evals.langsmith_eval --max-steps 5
+# Push system prompts to LangSmith Prompt Hub
+python -m src.llm.prompts
 ```
