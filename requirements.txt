@@ -1,6 +1,7 @@
 # Core Agent Orchestration & LLM Providers (Zero-cost Groq + Gemini Stack)
 langgraph>=0.3.0
 langchain-core>=0.3.0
+langsmith>=0.16.12
 langchain-groq>=0.2.0
 langchain-google-genai>=2.1.0
 google-genai>=1.0.0

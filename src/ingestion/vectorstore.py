@@ -7,13 +7,38 @@ from typing import Any
 
 import chromadb
 from chromadb.api.types import Documents, EmbeddingFunction
+from langsmith import traceable
 
-from src.config import Settings, get_settings
+from src.config import (
+    Settings,
+    attach_trace_metadata,
+    get_settings,
+    make_trace_input_sanitizer,
+)
 from src.ingestion.chunker import CodeChunk, chunk_repository_files
 from src.ingestion.embeddings import GeminiEmbeddingFunction
 from src.ingestion.git_loader import load_and_scan_repo
 
 DEFAULT_COLLECTION_NAME = "codebase_chunks"
+
+
+def _format_retriever_outputs(chunks: list["RetrievedChunk"]) -> dict[str, Any]:
+    """Format retrieved Chroma chunks in LangSmith's native retriever document schema."""
+    return {
+        "documents": [
+            {
+                "page_content": chunk.text,
+                "metadata": {
+                    "file_path": chunk.file_path,
+                    "start_line": chunk.start_line,
+                    "end_line": chunk.end_line,
+                    "language": chunk.language,
+                    "distance": round(chunk.distance, 4),
+                },
+            }
+            for chunk in chunks
+        ]
+    }
 
 
 class EmbeddingModelMismatchError(RuntimeError):
@@ -126,6 +151,11 @@ class CodebaseVectorStore:
             )
         return len(chunks)
 
+    @traceable(
+        name="chroma_retriever",
+        run_type="retriever",
+        process_outputs=_format_retriever_outputs,
+    )
     def query(
         self,
         query_text: str,
@@ -134,6 +164,7 @@ class CodebaseVectorStore:
         file_filter: str | None = None,
     ) -> list[RetrievedChunk]:
         """Run semantic similarity search scoped to `repo_id` (and optional `file_filter`)."""
+        attach_trace_metadata({"repo_id": repo_id, "top_k": top_k, "file_filter": file_filter})
         if file_filter:
             where_clause: dict[str, Any] = {
                 "$and": [{"repo_id": repo_id}, {"file_path": file_filter}]
@@ -169,6 +200,12 @@ class CodebaseVectorStore:
         return results
 
 
+@traceable(
+    name="index_repository",
+    run_type="chain",
+    tags=["ingestion"],
+    process_inputs=make_trace_input_sanitizer("settings", "vector_store"),
+)
 def index_repository(
     repo_url: str,
     settings: Settings | None = None,
@@ -191,6 +228,15 @@ def index_repository(
     total_chunks = store.add_chunks(chunks)
     elapsed = round(time.perf_counter() - started_at, 2)
     files_per_sec = round(len(load_result.files) / max(elapsed, 0.01), 2)
+    attach_trace_metadata(
+        {
+            "repo_id": load_result.repo_id,
+            "commit_sha": load_result.commit_sha,
+            "files_indexed": len(load_result.files),
+            "total_chunks": total_chunks,
+        },
+        tags=[f"repo:{load_result.repo_id}"],
+    )
 
     return IndexSummary(
         repo_id=load_result.repo_id,

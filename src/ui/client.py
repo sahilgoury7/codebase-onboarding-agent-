@@ -131,3 +131,24 @@ class OnboardingApiClient:
         )
         _raise_for_api_error(resp)
         return resp.json()
+
+    def submit_feedback(
+        self,
+        run_id: str,
+        score: float,
+        comment: str | None = None,
+        key: str = "user_feedback",
+    ) -> dict[str, Any]:
+        """Log user feedback (thumbs up/down) onto a traced LangSmith run."""
+        resp = httpx.post(
+            f"{self.base_url}/feedback",
+            json={
+                "run_id": run_id,
+                "score": score,
+                "comment": comment,
+                "key": key,
+            },
+            timeout=15.0,
+        )
+        _raise_for_api_error(resp)
+        return resp.json()

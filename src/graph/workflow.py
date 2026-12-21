@@ -6,9 +6,10 @@ import logging
 from pathlib import Path
 import sqlite3
 import time
-from typing import Literal
+from typing import Any, Literal
 
 from langchain_core.runnables import Runnable
+from langsmith import uuid7
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -50,6 +51,7 @@ class AgentQueryResult:
     steps: int
     verify_attempts: int
     latency_sec: float
+    run_id: str | None = None
 
 
 def route_after_agent(state: AgentState) -> Literal["tools", "answer"]:
@@ -159,6 +161,8 @@ def run_onboarding_query(
     repo_root: str | Path,
     session_id: str = "default",
     recursion_limit: int = DEFAULT_RECURSION_LIMIT,
+    tags: list[str] | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> AgentQueryResult:
     """Invoke the compiled graph safely with thread isolation and recursion guard."""
     started = time.perf_counter()
@@ -169,9 +173,21 @@ def run_onboarding_query(
         repo_id=repo_id,
         repo_root=str(repo_root),
     )
+    run_tags = [f"repo:{repo_id}", f"session:{session_id}", *(tags or [])]
+    run_metadata: dict[str, Any] = {
+        "repo_id": repo_id,
+        "session_id": session_id,
+        "thread_id": thread_id,
+        **(metadata or {}),
+    }
+    run_id = uuid7()
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": recursion_limit,
+        "run_id": run_id,
+        "run_name": "codebase_onboarding_agent",
+        "tags": run_tags,
+        "metadata": run_metadata,
     }
 
     try:
@@ -191,4 +207,5 @@ def run_onboarding_query(
         steps=int(final_state.get("steps", 0)),
         verify_attempts=int(final_state.get("verify_attempts", 0)),
         latency_sec=elapsed,
+        run_id=str(run_id),
     )

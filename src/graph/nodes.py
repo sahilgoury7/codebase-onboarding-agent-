@@ -7,8 +7,9 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import Runnable
+from langsmith import traceable
 
-from src.config import get_settings
+from src.config import attach_trace_metadata, get_settings, make_trace_input_sanitizer
 from src.graph.state import AgentState, EvidenceMap, is_range_covered
 from src.graph.tools import AGENT_TOOLS, execute_tool_call
 from src.ingestion.vectorstore import CodebaseVectorStore
@@ -129,6 +130,21 @@ def _declares_no_proof(answer_text: str) -> bool:
     return any(marker in lowered for marker in NO_PROOF_MARKERS)
 
 
+def _format_verify_output(issues: list[str]) -> dict[str, Any]:
+    """Serialize citation verification outcome concisely for LangSmith spans."""
+    return {
+        "passed": len(issues) == 0,
+        "issues_count": len(issues),
+        "issues": issues,
+    }
+
+
+@traceable(
+    name="verify_citations",
+    run_type="chain",
+    process_inputs=make_trace_input_sanitizer("seen_evidence"),
+    process_outputs=_format_verify_output,
+)
 def verify_citations(
     answer_text: str,
     repo_root: Path,
@@ -136,6 +152,12 @@ def verify_citations(
 ) -> list[str]:
     """Deterministically validate citations against disk files, line bounds, and `seen_evidence`."""
     citations = extract_citations(answer_text)
+    attach_trace_metadata(
+        {
+            "citations_count": len(citations),
+            "evidence_files": len(seen_evidence),
+        }
+    )
     if not citations:
         if seen_evidence and not _declares_no_proof(answer_text):
             return [

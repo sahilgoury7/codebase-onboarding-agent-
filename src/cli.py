@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from typing import Sequence
 
-from src.config import Settings, get_settings
+from src.config import Settings, configure_langsmith, get_settings
 from src.graph.workflow import AgentQueryResult, build_graph, run_onboarding_query
 from src.ingestion.git_loader import parse_github_url
 from src.ingestion.incremental import sync_repository
@@ -96,6 +96,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the onboarding CLI in one-shot or interactive multi-turn mode."""
     args = build_arg_parser().parse_args(argv)
+    configure_langsmith()
 
     try:
         repo_id, repo_root, newly_indexed = ensure_repo_indexed(
@@ -119,6 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             repo_id=repo_id,
             repo_root=repo_root,
             session_id=args.session,
+            tags=["source:cli"],
         )
         print(format_query_result(result))
         return 0
@@ -144,6 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 repo_id=repo_id,
                 repo_root=repo_root,
                 session_id=args.session,
+                tags=["source:cli"],
             )
             print(format_query_result(result))
             print()

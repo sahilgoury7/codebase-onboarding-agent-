@@ -14,7 +14,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 
 from src.cli import ensure_repo_indexed
-from src.config import PROJECT_ROOT, get_settings
+from src.config import PROJECT_ROOT, configure_langsmith, get_settings
 from src.graph.nodes import extract_citations, extract_text_content
 from src.graph.workflow import build_graph, run_onboarding_query
 from src.ingestion.vectorstore import CodebaseVectorStore
@@ -188,6 +188,7 @@ def run_evaluation(
         cases = cases[:limit]
 
     cfg = get_settings()
+    configure_langsmith(cfg)
     store = CodebaseVectorStore(persist_dir=cfg.chroma_dir)
     graph = build_graph(vector_store=store)
     judge_llm = build_fallback_llm(temperature=0.0, settings=cfg)
@@ -216,6 +217,8 @@ def run_evaluation(
         )
 
         # Fresh session_id per eval case prevents cross-question contamination.
+        eval_tags = ["source:eval", f"case:{case['id']}"]
+        eval_meta = {"eval_category": case["category"]}
         try:
             res = run_onboarding_query(
                 graph=graph,
@@ -223,6 +226,8 @@ def run_evaluation(
                 repo_id=repo_id,
                 repo_root=repo_root,
                 session_id=f"eval_{case['id']}",
+                tags=eval_tags,
+                metadata=eval_meta,
             )
         except Exception as exc:
             print(f"[eval] Transient error on {case['id']} ({exc}); cooling 25s & retrying...", flush=True)
@@ -233,6 +238,8 @@ def run_evaluation(
                 repo_id=repo_id,
                 repo_root=repo_root,
                 session_id=f"eval_{case['id']}_r1",
+                tags=[*eval_tags, "retry:1"],
+                metadata=eval_meta,
             )
 
         citation_verified = len(res.unverified_claims) == 0

@@ -145,11 +145,18 @@ def test_fastapi_endpoints_index_query_list_and_errors(tmp_path: Path) -> None:
             vector_store=store,
             checkpointer=saver,
         )
+        recorded_feedback: list[dict[str, Any]] = []
+
+        class _FakeFeedbackClient:
+            def create_feedback(self, **kwargs: Any) -> None:
+                recorded_feedback.append(kwargs)
+
         app = create_app(
             settings_override=cfg,
             vector_store_override=store,
             manifest_store_override=manifests,
             graph_override=graph,
+            feedback_client_override=_FakeFeedbackClient(),
         )
 
         with TestClient(app) as client:
@@ -201,6 +208,27 @@ def test_fastapi_endpoints_index_query_list_and_errors(tmp_path: Path) -> None:
             ans_data = ans.json()
             assert ans_data["verified"] is True
             assert ans_data["citations"] == ["[auth.py:L1-L2]"]
+            assert ans_data["run_id"]
+
+            # 6b. Submit user feedback -> HTTP 200 & forwarded to feedback client
+            fb_res = client.post(
+                "/feedback",
+                json={
+                    "run_id": ans_data["run_id"],
+                    "score": 1.0,
+                    "comment": "Clear citation!",
+                },
+            )
+            assert fb_res.status_code == 200
+            assert fb_res.json()["status"] == "recorded"
+            assert recorded_feedback == [
+                {
+                    "run_id": ans_data["run_id"],
+                    "key": "user_feedback",
+                    "score": 1.0,
+                    "comment": "Clear citation!",
+                }
+            ]
 
             # 7. Snippet endpoint & traversal block
             snip = client.get(

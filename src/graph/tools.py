@@ -10,8 +10,10 @@ import re
 from typing import Annotated, Any
 
 from langchain_core.tools import tool
+from langsmith import traceable
 from pydantic import Field
 
+from src.config import make_trace_input_sanitizer
 from src.graph.state import EvidenceMap, merge_evidence
 from src.ingestion.git_loader import is_secret_env_file, iter_filtered_files
 from src.ingestion.vectorstore import CodebaseVectorStore
@@ -22,6 +24,17 @@ WEAK_DISTANCE_THRESHOLD = 0.65
 MAX_READ_LINES = 150
 MAX_GREP_MATCHES = 20
 MAX_LIST_FILES = 100
+
+_sanitize_tool_inputs = make_trace_input_sanitizer("seen_evidence", "vector_store")
+
+
+def _format_tool_output(result: tuple[str, EvidenceMap]) -> dict[str, Any]:
+    """Serialize `(output_text, evidence)` concisely for LangSmith tool spans."""
+    output_text, evidence = result
+    return {
+        "output": output_text,
+        "tracked_files": len(evidence),
+    }
 
 
 def _resolve_safe_path(repo_root: Path, relative_path: str) -> Path:
@@ -43,6 +56,12 @@ def _resolve_safe_path(repo_root: Path, relative_path: str) -> Path:
     return candidate
 
 
+@traceable(
+    name="search_code",
+    run_type="tool",
+    process_inputs=_sanitize_tool_inputs,
+    process_outputs=_format_tool_output,
+)
 def run_search_code(
     query: str,
     repo_id: str,
@@ -105,6 +124,12 @@ def run_search_code(
     return "\n\n".join(blocks), updated_evidence
 
 
+@traceable(
+    name="read_code",
+    run_type="tool",
+    process_inputs=_sanitize_tool_inputs,
+    process_outputs=_format_tool_output,
+)
 def run_read_code(
     file_path: str,
     repo_root: Path,
@@ -160,6 +185,12 @@ def run_read_code(
     return "\n".join(parts), updated_evidence
 
 
+@traceable(
+    name="grep_symbol",
+    run_type="tool",
+    process_inputs=_sanitize_tool_inputs,
+    process_outputs=_format_tool_output,
+)
 def run_grep_symbol(
     pattern: str,
     repo_root: Path,
@@ -215,6 +246,12 @@ def run_grep_symbol(
     return "\n".join(matches), updated_evidence
 
 
+@traceable(
+    name="list_files",
+    run_type="tool",
+    process_inputs=_sanitize_tool_inputs,
+    process_outputs=_format_tool_output,
+)
 def run_list_files(
     folder: str,
     repo_root: Path,

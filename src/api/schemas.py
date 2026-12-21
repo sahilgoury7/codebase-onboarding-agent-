@@ -90,6 +90,38 @@ class QueryResponse(BaseModel):
     steps: int
     verify_attempts: int
     latency_sec: float
+    run_id: str | None = None
+
+
+class FeedbackRequest(BaseModel):
+    """Payload for `POST /feedback` to log user ratings onto a LangSmith trace."""
+
+    run_id: str = Field(..., description="LangSmith run UUID returned by POST /query.")
+    score: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="User rating (1.0 = thumbs up, 0.0 = thumbs down).",
+    )
+    comment: str | None = Field(default=None, max_length=1000)
+    key: str = Field(default="user_feedback")
+
+    @field_validator("run_id", "key")
+    @classmethod
+    def validate_non_empty_feedback_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be blank.")
+        return cleaned
+
+
+class FeedbackResponse(BaseModel):
+    """Confirmation returned after recording user feedback in LangSmith."""
+
+    status: str
+    run_id: str
+    key: str
+    score: float
 
 
 class HealthResponse(BaseModel):

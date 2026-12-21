@@ -6,7 +6,14 @@ from pathlib import Path
 import subprocess
 import time
 
-from src.config import Settings, get_settings
+from langsmith import traceable
+
+from src.config import (
+    Settings,
+    attach_trace_metadata,
+    get_settings,
+    make_trace_input_sanitizer,
+)
 from src.ingestion.chunker import chunk_repository_files
 from src.ingestion.git_loader import (
     IGNORED_DIRS,
@@ -175,6 +182,12 @@ def _run_full_index_and_record(
     )
 
 
+@traceable(
+    name="sync_repository",
+    run_type="chain",
+    tags=["ingestion"],
+    process_inputs=make_trace_input_sanitizer("settings", "vector_store", "manifest_store"),
+)
 def sync_repository(
     repo_url: str,
     settings: Settings | None = None,
@@ -183,6 +196,35 @@ def sync_repository(
     pull_remote: bool = True,
 ) -> SyncResult:
     """Synchronize a repository into ChromaDB incrementally via `git diff` when possible."""
+    result = _sync_repository_impl(
+        repo_url=repo_url,
+        settings=settings,
+        vector_store=vector_store,
+        manifest_store=manifest_store,
+        pull_remote=pull_remote,
+    )
+    attach_trace_metadata(
+        {
+            "repo_id": result.repo_id,
+            "mode": result.mode,
+            "files_added": result.files_added,
+            "files_modified": result.files_modified,
+            "files_deleted": result.files_deleted,
+            "chunks_added": result.chunks_added,
+        },
+        tags=[f"repo:{result.repo_id}", f"sync:{result.mode}"],
+    )
+    return result
+
+
+def _sync_repository_impl(
+    repo_url: str,
+    settings: Settings | None = None,
+    vector_store: CodebaseVectorStore | None = None,
+    manifest_store: IndexManifestStore | None = None,
+    pull_remote: bool = True,
+) -> SyncResult:
+    """Execute incremental git-diff sync with full fallback when needed."""
     cfg = settings or get_settings()
     cfg.ensure_directories()
     store = vector_store or CodebaseVectorStore(persist_dir=cfg.chroma_dir)

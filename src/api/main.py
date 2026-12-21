@@ -10,8 +10,12 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from langgraph.graph.state import CompiledStateGraph
+from langsmith import utils as langsmith_utils
+from langsmith.run_trees import get_cached_client
 
 from src.api.schemas import (
+    FeedbackRequest,
+    FeedbackResponse,
     HealthResponse,
     IndexRequest,
     IndexResponse,
@@ -20,7 +24,7 @@ from src.api.schemas import (
     RepoInfo,
     ReposListResponse,
 )
-from src.config import Settings, get_settings
+from src.config import Settings, configure_langsmith, get_settings
 from src.graph.tools import run_read_code
 from src.graph.workflow import build_graph, create_sqlite_checkpointer, run_onboarding_query
 from src.ingestion.git_loader import (
@@ -67,12 +71,16 @@ def create_app(
     vector_store_override: CodebaseVectorStore | None = None,
     manifest_store_override: IndexManifestStore | None = None,
     graph_override: CompiledStateGraph | None = None,
+    feedback_client_override: Any | None = None,
 ) -> FastAPI:
     """Build a FastAPI app with optional dependency overrides for clean testing."""
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         cfg = settings_override or get_settings()
+        tracing_active = False
+        if settings_override is None:
+            tracing_active = configure_langsmith(cfg)
         cfg.ensure_directories()
 
         store = vector_store_override or CodebaseVectorStore(persist_dir=cfg.chroma_dir)
@@ -91,6 +99,10 @@ def create_app(
         fastapi_app.state.vector_store = store
         fastapi_app.state.manifest_store = manifests
         fastapi_app.state.graph = compiled_graph
+        fastapi_app.state.feedback_client = feedback_client_override
+        fastapi_app.state.langsmith_enabled = tracing_active or bool(
+            langsmith_utils.tracing_is_enabled()
+        )
 
         try:
             yield
@@ -332,6 +344,7 @@ def create_app(
                 repo_id=repo_id,
                 repo_root=repo_root,
                 session_id=payload.session_id,
+                tags=["source:api"],
             )
         except RuntimeError as exc:
             logger.warning("Agent execution failed for %s: %s", repo_id, exc)
@@ -352,6 +365,42 @@ def create_app(
             steps=result.steps,
             verify_attempts=result.verify_attempts,
             latency_sec=result.latency_sec,
+            run_id=result.run_id,
+        )
+
+    @fastapi_app.post("/feedback", response_model=FeedbackResponse)
+    def submit_feedback(request: Request, payload: FeedbackRequest) -> FeedbackResponse:
+        """Attach a user thumbs-up/down rating to an existing LangSmith run."""
+        ls_client = request.app.state.feedback_client
+        if ls_client is None:
+            if not request.app.state.langsmith_enabled:
+                raise HTTPException(
+                    status_code=503,
+                    detail="LangSmith tracing is not configured on this server.",
+                )
+            ls_client = get_cached_client()
+
+        try:
+            ls_client.create_feedback(
+                run_id=payload.run_id,
+                key=payload.key,
+                score=payload.score,
+                comment=payload.comment,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.warning("Failed to submit LangSmith feedback for run %s: %s", payload.run_id, exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Failed to submit feedback to LangSmith.",
+            ) from exc
+
+        return FeedbackResponse(
+            status="recorded",
+            run_id=payload.run_id,
+            key=payload.key,
+            score=payload.score,
         )
 
     return fastapi_app

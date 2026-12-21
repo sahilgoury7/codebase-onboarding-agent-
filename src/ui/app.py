@@ -147,8 +147,12 @@ def _render_sidebar(client: OnboardingApiClient) -> bool:
     return backend_online
 
 
-def _render_assistant_extras(client: OnboardingApiClient, msg: dict) -> None:
-    """Render verification badge, expandable code snippets, and agent metrics."""
+def _render_assistant_extras(
+    client: OnboardingApiClient,
+    msg: dict,
+    msg_idx: int = 0,
+) -> None:
+    """Render verification badge, expandable code snippets, metrics, and LangSmith feedback."""
     verified = msg.get("verified", True)
     citations = msg.get("citations", [])
     unverified = msg.get("unverified_claims", [])
@@ -161,6 +165,30 @@ def _render_assistant_extras(client: OnboardingApiClient, msg: dict) -> None:
         )
     else:
         st.warning("Unverified claims detected:\n- " + "\n- ".join(unverified))
+
+    run_id = msg.get("run_id")
+    if run_id:
+        recorded = msg.get("feedback")
+        if recorded == "up":
+            st.caption("Feedback saved to LangSmith: 👍 Helpful")
+        elif recorded == "down":
+            st.caption("Feedback saved to LangSmith: 👎 Needs work")
+        else:
+            fcol1, fcol2, _ = st.columns([1, 1, 6])
+            if fcol1.button("👍", key=f"fb_up_{msg_idx}", help="Mark answer helpful"):
+                try:
+                    client.submit_feedback(run_id=str(run_id), score=1.0)
+                    msg["feedback"] = "up"
+                    st.rerun()
+                except Exception as exc:
+                    st.caption(f"Feedback skipped: {exc}")
+            if fcol2.button("👎", key=f"fb_down_{msg_idx}", help="Flag answer as unhelpful"):
+                try:
+                    client.submit_feedback(run_id=str(run_id), score=0.0)
+                    msg["feedback"] = "down"
+                    st.rerun()
+                except Exception as exc:
+                    st.caption(f"Feedback skipped: {exc}")
 
     if citations:
         with st.expander(f"Verified Code Citations ({len(citations)})", expanded=False):
@@ -201,11 +229,11 @@ def main() -> None:
             )
         return
 
-    for msg in st.session_state.messages:
+    for idx, msg in enumerate(st.session_state.messages):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
             if msg["role"] == "assistant":
-                _render_assistant_extras(client, msg)
+                _render_assistant_extras(client, msg, msg_idx=idx)
 
     prompt = st.chat_input("Ask a question about this codebase...")
     if prompt:
@@ -230,10 +258,16 @@ def main() -> None:
                         "steps": resp.get("steps", 0),
                         "verify_attempts": resp.get("verify_attempts", 0),
                         "latency_sec": resp.get("latency_sec", 0.0),
+                        "run_id": resp.get("run_id"),
+                        "feedback": None,
                     }
                     st.markdown(assistant_msg["content"])
-                    _render_assistant_extras(client, assistant_msg)
                     st.session_state.messages.append(assistant_msg)
+                    _render_assistant_extras(
+                        client,
+                        assistant_msg,
+                        msg_idx=len(st.session_state.messages) - 1,
+                    )
                 except Exception as exc:
                     st.error(str(exc))
 
