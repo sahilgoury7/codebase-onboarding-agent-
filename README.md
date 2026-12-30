@@ -25,7 +25,7 @@ flowchart LR
         GitDiff["incremental.py<br/>(git diff --no-renames + delete-then-add)"] --> Chroma
     end
 
-    subgraph Agent ["Phase 2: Cyclic 4-Node LangGraph + SqliteSaver"]
+    subgraph Agent ["Phase 2: Cyclic 4-Node LangGraph (SqliteSaver API / MemorySaver CLI)"]
         START((START)) --> A["agent<br/>(Groq -> Gemini -> Qwen fallback)"]
         A -->|tool_calls| T["tools<br/>(search_code, read_code,<br/>grep_symbol, list_files)"]
         T -->|steps < 5| A
@@ -51,10 +51,10 @@ flowchart LR
 | **Explicit Gemini API Embeddings (`768`-dim Matryoshka)** | Keeps local RAM `< 50 MB` (avoids downloading Chroma's local ONNX model or heavy PyTorch) and cuts HNSW memory/disk 4x vs `3072`-dim. |
 | **Token-Aware Batching (`<= 20` chunks, `<= 8k` est. tokens)** | Prevents single large code batches from exceeding Gemini Free Tier's `30,000 TPM` limit and respects server `retry in Xs` headers with jitter. |
 | **4-Node Graph (`agent <-> tools -> answer -> verify`)** | Checking `steps >= 5` in `route_after_tools` prevents dangling unanswered `tool_calls` (`400` API errors), while an unbound `answer` node ensures clean synthesis even at step limits. |
-| **Pure Python `verify` Node (`$0`, `< 5 ms`)** | Regex-extracts `[file:Lstart-Lend]` citations and validates disk existence, line bounds, and `seen_evidence` coverage without an extra LLM judge call. |
+| **Pure Python `verify` Node (`$0`, deterministic)** | Regex-extracts `[file:Lstart-Lend]` citations and validates disk existence, line bounds, and `seen_evidence` coverage without an extra LLM judge call. |
 | **State-Injected Sandboxed Tools** | `repo_id` and `repo_root` are injected from `AgentState` (never LLM arguments), enforcing `Path.resolve().is_relative_to(repo_root)` and blocking `.git`/`.env`. |
 | **Incremental `git diff` (`delete-then-add`)** | Runs `git diff --name-status --no-renames` and deletes old file chunks before re-adding, preventing stale "ghost chunks" when modified files shrink. |
-| **3-Tier LLM Fallback (`max_retries=0` on Primary)** | `Groq (openai/gpt-oss-120b)` -> `Gemini (gemini-3.5-flash-lite)` -> `Groq (qwen/qwen3.8-27b)`, avoiding hidden `25s` SDK `Retry-After` stalls. |
+| **3-Tier LLM Fallback (`max_retries=0` on Groq Tiers)** | `Groq (openai/gpt-oss-120b, .env)` -> `Gemini (gemini-3.5-flash-lite, .env, max_retries=2)` -> `Groq (qwen/qwen3.8-27b, hardcoded in factory.py)`, avoiding hidden `25s` SDK `Retry-After` stalls. |
 | **LangSmith LLMOps, PII Anonymizer & Evals** | Traces non-LangChain spans (`@traceable` on ChromaDB, tools, `verify`, and `git diff` sync), scrubs API keys/emails client-side, logs 👍/👎 UI feedback (`POST /feedback`), versions prompts, and tracks 16-case A/B experiments. |
 
 ---
@@ -67,13 +67,13 @@ Evaluated via [`evals/run_eval.py`](evals/run_eval.py) across **16 ground-truth 
 | :--- | :--- | :--- |
 | **Retrieval Hit@5** | **`100.0%`** | `13/13` answerable queries surfaced an expected file in top-5 vector hits |
 | **Retrieval Recall@5** | **`96.2%`** | Pure vector search; remaining multi-file hops resolved via `read_code` / `grep_symbol` |
-| **Citation Verification Rate** | **`93.8%`** (`15/16` strict) | `0` unverified/hallucinated file or line claims (`100%` disk/evidence valid) |
-| **Answer Correctness (Gemini Judge)** | **`93.8%`** (`4.88 / 5.0` avg) | Graded against source-verified expected facts + out-of-scope refusal |
+| **Citation Verification Rate** | **`93.8%`** (`15/16` strict) | `0` unverified/hallucinated file or line claims (`mk_04` cited 1 valid file on an out-of-scope refusal) |
+| **Answer Correctness (Gemini Judge)** | **`93.8%`** (`4.88 / 5.0` avg) | Graded against source-verified expected facts + out-of-scope refusal (`langsmith_eval.py` uses the 3-tier judge chain) |
 | **Query Latency (`p50` / `p95`)** | **`6.64s` / `17.5s`** | `2.81` average tool steps per query |
 | **Incremental `git diff` Speedup** | **`388.2s -> 2.21s`** (`99.4%` faster) | `pallets/itsdangerous` full index (`90` chunks) vs 1-file diff (`1` chunk, `98.9%` reduction) |
 | **Total API Cost** | **`₹0`** | Groq + Google AI Studio free tiers |
 
-Full per-case report: [`evals/results/latest_report.md`](evals/results/latest_report.md).
+Full per-case report: [`evals/results/latest_report.md`](evals/results/latest_report.md). *(Note: saved report previews predate commit `c5cb962`, which added English vs Roman-script Hinglish language matching in `answer_node`.)*
 
 ---
 
